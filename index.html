@@ -1,0 +1,760 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>你猜阿 (You Guess It) - 手繪極簡文字猜謎</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Noto Sans TC -->
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@300;400;500;700&display=swap" rel="stylesheet">
+    <!-- FontAwesome Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    
+    <!-- 預先定義圖片載入錯誤退回指令，防止瀏覽器解析 DOM 時因圖片載入失敗而報 ReferenceError -->
+    <script>
+        function handleTitleImgError(img) {
+            img.style.display = 'none';
+            document.getElementById('titleSvgFallback').classList.remove('hidden');
+        }
+
+        function handleCharImgError(img) {
+            img.style.display = 'none';
+            document.getElementById('charSvgFallback').classList.remove('hidden');
+        }
+
+        function handleVictoryCharError(img) {
+            img.style.display = 'none';
+            const fallbackClone = document.getElementById('charSvgFallback').cloneNode(true);
+            fallbackClone.id = "charVictoryFallback";
+            fallbackClone.classList.remove('hidden');
+            img.parentNode.appendChild(fallbackClone);
+        }
+    </script>
+
+    <style>
+        body {
+            font-family: 'Noto Sans TC', sans-serif;
+            background-color: #ffffff; /* 純白色背景 */
+            color: #3d2b1f; /* 溫暖的手繪鉛筆深褐色 */
+            overflow-x: hidden;
+        }
+
+        /* 手繪感不規則邊框，呼應手繪風格 */
+        .sketch-border {
+            border: 2px solid #3d2b1f;
+            border-radius: 255px 15px 225px 15px/15px 225px 15px 255px;
+        }
+
+        .sketch-border-thin {
+            border: 1.5px solid #3d2b1f;
+            border-radius: 255px 12px 225px 12px/12px 225px 12px 255px;
+        }
+
+        /* 經典手繪對話框的指向角 */
+        .speech-bubble::after {
+            content: '';
+            position: absolute;
+            bottom: -10px;
+            left: 50%;
+            transform: translateX(-50%);
+            border-width: 10px 10px 0;
+            border-style: solid;
+            border-color: #3d2b1f transparent;
+            display: block;
+            width: 0;
+        }
+
+        .speech-bubble::before {
+            content: '';
+            position: absolute;
+            bottom: -8px;
+            left: 50%;
+            transform: translateX(-50%);
+            border-width: 9px 9px 0;
+            border-style: solid;
+            border-color: #ffffff transparent;
+            display: block;
+            width: 0;
+            z-index: 10;
+        }
+
+        /* 溫和的主角呼吸漂浮起動效 */
+        @keyframes gentle-float {
+            0%, 100% { transform: translateY(0); }
+            50% { transform: translateY(-8px); }
+        }
+        .float-char {
+            animation: gentle-float 4s infinite ease-in-out;
+        }
+
+        /* 場景過渡動畫 */
+        .fade-transition {
+            transition: opacity 0.4s ease-in-out, transform 0.4s ease-in-out;
+        }
+
+        /* 隱藏預設滾動條 */
+        ::-webkit-scrollbar {
+            display: none;
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col justify-between p-6 md:p-10 relative">
+
+    <!-- 頂部極簡輔助欄 -->
+    <header class="w-full max-w-2xl mx-auto flex justify-between items-center z-20 h-10">
+        <!-- 返回按鈕 (僅在遊戲中顯示) -->
+        <button id="btnBackToCover" class="hidden text-xs tracking-widest text-stone-400 hover:text-stone-800 transition-colors flex items-center space-x-1">
+            <i class="fa-solid fa-arrow-left-long"></i>
+            <span>返回</span>
+        </button>
+        
+        <!-- 側邊歷史紀錄與提示切換按鈕 (僅在遊戲中顯示，保持版面極簡) -->
+        <div id="sideControlGroup" class="hidden flex items-center space-x-4 ml-auto">
+            <button id="btnToggleStats" class="text-xs tracking-widest text-stone-400 hover:text-stone-800 transition-colors flex items-center space-x-1">
+                <i class="fa-solid fa-list-ul"></i>
+                <span id="btnStatsText">顯示紀錄</span>
+            </button>
+            <button id="btnReset" class="text-xs tracking-widest text-stone-400 hover:text-stone-800 transition-colors flex items-center space-x-1">
+                <i class="fa-solid fa-rotate-right"></i>
+                <span>重開</span>
+            </button>
+        </div>
+    </header>
+
+    <!-- 主遊戲容器 -->
+    <main class="flex-grow flex items-center justify-center w-full max-w-2xl mx-auto z-10 my-4">
+        
+        <!-- ================= 1. 封面畫面 Scene ================= -->
+        <section id="coverScene" class="fade-transition flex flex-col items-center justify-center space-y-16 w-full">
+            <!-- 標準字主視覺區 -->
+            <div class="w-full max-w-[300px] sm:max-w-[340px] px-6 select-none flex flex-col items-center justify-center">
+                <!-- 嘗試加載您的手寫字 Word.png -->
+                <img id="imgTitle" src="Word.png" alt="你猜啊標準字" class="w-full h-auto object-contain" onerror="handleTitleImgError(this)">
+                <!-- 備用手寫風 SVG（當沙箱阻擋本地圖檔時，自動無縫補位） -->
+                <div id="titleSvgFallback" class="hidden w-full flex flex-col items-center">
+                    <svg viewBox="0 0 200 80" class="w-full h-auto max-w-[240px]">
+                        <text x="50%" y="55%" dominant-baseline="middle" text-anchor="middle" font-family="'Noto Sans TC', sans-serif" font-weight="900" font-size="36" fill="#3d2b1f" letter-spacing="10">你猜啊</text>
+                        <path d="M 15 65 Q 100 75 185 62" fill="none" stroke="#3d2b1f" stroke-width="2.5" stroke-linecap="round" />
+                        <path d="M 25 70 Q 100 74 175 69" fill="none" stroke="#3d2b1f" stroke-width="1" stroke-linecap="round" opacity="0.6"/>
+                    </svg>
+                    <span class="text-[9px] text-stone-400 tracking-wider mt-2">[ 已啟用手繪備用標準字 ]</span>
+                </div>
+            </div>
+
+            <!-- 開始按鈕 -->
+            <button id="btnStart" class="sketch-border px-12 py-3.5 text-xs sm:text-sm tracking-[0.4em] font-medium hover:bg-stone-50 active:scale-95 transition-all duration-300">
+                開始
+            </button>
+        </section>
+
+
+        <!-- ================= 2. 遊戲主畫面 Scene ================= -->
+        <section id="gameScene" class="fade-transition hidden flex-col items-center justify-between w-full h-full space-y-6">
+            
+            <!-- 頂部手稿風：歷史紀錄與回合計數器 -->
+            <div class="w-full max-w-[380px] flex flex-col items-center space-y-2 mx-auto">
+                <!-- 戰績紀錄區 -->
+                <div class="sketch-border-thin px-4 py-2 bg-stone-50/50 flex justify-around items-center w-full text-[10px] sm:text-xs font-medium tracking-wide">
+                    <div>🏅 直接猜對: <span id="scoreDirect" class="font-bold text-stone-800">0</span></div>
+                    <div class="h-4 w-[1px] bg-stone-300"></div>
+                    <div>💡 提示猜對: <span id="scoreHinted" class="font-bold text-stone-800">0</span></div>
+                    <div class="h-4 w-[1px] bg-stone-300"></div>
+                    <div>💔 完全沒中: <span id="scoreFailed" class="font-bold text-stone-800">0</span></div>
+                </div>
+                <!-- 回合計次數器與提示狀態 -->
+                <div class="flex justify-between w-full px-2 text-[10px] text-stone-400 font-mono tracking-wider">
+                    <div>目前嘗試次數: <span id="uiGuessCount" class="text-stone-700 font-bold">0</span> / 5</div>
+                    <div id="uiHintStatus" class="text-stone-400">目前提示: 無</div>
+                </div>
+            </div>
+
+            <!-- 上半部：主角與對話框 -->
+            <div class="flex flex-col items-center space-y-6 w-full relative">
+                
+                <!-- 對話氣泡 (主角對話回應) -->
+                <div class="speech-bubble sketch-border-thin bg-white px-6 py-4 max-w-[85%] sm:max-w-[380px] text-center relative shadow-sm min-h-[64px] flex items-center justify-center z-10">
+                    <p id="characterSpeech" class="text-xs sm:text-sm leading-relaxed tracking-wider font-medium">
+                        嗨～在幹嘛？等等要吃啥？
+                    </p>
+                </div>
+
+                <!-- 中間主角區 -->
+                <div class="w-[170px] sm:w-[200px] h-auto flex flex-col items-center justify-center float-char select-none">
+                    <!-- 嘗試加載您的主畫面主角圖 main_3.jpg -->
+                    <img id="imgChar" src="main_3.jpg" alt="手繪主角" class="w-full h-auto object-contain" onerror="handleCharImgError(this)">
+                    <!-- 備用手繪風可愛主角 SVG -->
+                    <div id="charSvgFallback" class="hidden w-full flex flex-col items-center">
+                        <svg viewBox="0 0 160 200" class="w-full h-auto max-w-[140px] opacity-90">
+                            <path d="M 50 110 C 50 140, 110 140, 110 110 C 110 95, 50 95, 50 110" fill="none" stroke="#3d2b1f" stroke-width="2" />
+                            <path d="M 40 110 Q 55 50 80 50 Q 105 50 120 110" fill="none" stroke="#3d2b1f" stroke-width="2" />
+                            <path d="M 35 120 Q 50 40 85 42 Q 120 40 125 120" fill="none" stroke="#3d2b1f" stroke-width="1" />
+                            <path d="M 45 105 Q 80 75 115 105" fill="none" stroke="#3d2b1f" stroke-width="1.5" />
+                            <path d="M 62 105 Q 68 100 74 105" fill="none" stroke="#3d2b1f" stroke-width="2" stroke-linecap="round" />
+                            <path d="M 86 105 Q 92 100 98 105" fill="none" stroke="#3d2b1f" stroke-width="2" stroke-linecap="round" />
+                            <circle cx="60" cy="113" r="4" fill="#ffccd5" opacity="0.6"/>
+                            <circle cx="100" cy="113" r="4" fill="#ffccd5" opacity="0.6"/>
+                            <path d="M 74 120 Q 80 125 86 120" fill="none" stroke="#3d2b1f" stroke-width="2" stroke-linecap="round" />
+                            <path d="M 55 133 L 40 180 L 120 180 L 105 133 Z" fill="none" stroke="#3d2b1f" stroke-width="2" stroke-linejoin="round" />
+                        </svg>
+                        <span class="text-[9px] text-stone-400 tracking-wider mt-2">[ 已啟用手繪備用主角 ]</span>
+                    </div>
+                </div>
+
+                <!-- 側邊抽屜式提示面板 (大螢幕滑過或點擊展開，預設隱藏以維繫極簡) -->
+                <div id="statsDrawer" class="hidden w-full max-w-sm sketch-border-thin bg-white/95 p-4 text-[11px] space-y-3 shadow-md">
+                    <div class="flex justify-between items-center border-b border-stone-200 pb-2">
+                        <span class="font-bold tracking-wider">🗒️ 目前觀測筆記</span>
+                        <button id="btnCloseDrawer" class="text-stone-400 hover:text-stone-700"><i class="fa-solid fa-xmark"></i></button>
+                    </div>
+                    <div class="grid grid-cols-2 gap-2 text-stone-500">
+                        <div>問題: <span id="boardQuestion" class="text-stone-800 font-medium italic">未開始</span></div>
+                        <div>答案字數: <span id="boardLength" class="text-stone-800 font-mono">-</span></div>
+                        <div class="col-span-2">首字提示: <span id="boardFirstChar" class="text-stone-800 font-mono">-</span></div>
+                    </div>
+                    <div class="border-t border-stone-100 pt-2">
+                        <div class="font-bold text-stone-400 mb-1 flex justify-between">
+                            <span>排除答案：</span>
+                            <span id="wrongCounter" class="font-mono">0</span>
+                        </div>
+                        <div id="wrongContainer" class="flex flex-wrap gap-1 max-h-[60px] overflow-y-auto text-stone-400">
+                            <span class="italic text-[10px]">無</span>
+                        </div>
+                    </div>
+                </div>
+
+            </div>
+
+            <!-- 下半部：一列式極簡輸入區 -->
+            <div class="w-full max-w-[420px] pb-4 mx-auto">
+                <form id="gameForm" class="relative flex items-center border-b border-stone-800 py-1.5 px-1" onsubmit="event.preventDefault();">
+                    <input id="gameInput" type="text" autocomplete="off" placeholder="說點甚麼..."
+                           class="appearance-none bg-transparent border-none w-full text-stone-800 px-10 py-1 leading-tight focus:outline-none text-xs sm:text-sm tracking-wider font-mono text-center">
+                    <button id="btnSubmit" type="submit" 
+                            class="absolute right-0 top-1/2 -translate-y-1/2 text-stone-400 hover:text-stone-800 transition-colors p-2 active:scale-95">
+                        <i class="fa-solid fa-arrow-right-long text-sm"></i>
+                    </button>
+                </form>
+                <p id="inputHelper" class="text-[9px] text-stone-400 text-center mt-2 tracking-widest font-mono">
+                    一來一往，猜出主角的心思
+                </p>
+            </div>
+
+        </section>
+
+    </main>
+
+    <!-- 底部微細資訊 -->
+    <footer class="w-full max-w-2xl mx-auto flex flex-col sm:flex-row justify-between items-center z-10 text-[8px] text-stone-300 tracking-[0.2em] uppercase gap-1">
+        <div>YOU GUESS IT.</div>
+        <div class="flex space-x-2">
+            <span>白底極簡版</span>
+            <span>·</span>
+            <span>互動線條</span>
+        </div>
+    </footer>
+
+    <!-- 遊戲結果 彈出層 (手繪風) -->
+    <div id="victoryModal" class="fixed inset-0 bg-white/95 z-50 flex flex-col items-center justify-center p-6 opacity-0 pointer-events-none transition-all duration-500">
+        <div class="text-center max-w-sm space-y-8">
+            <!-- 勝利/失敗主角展示 -->
+            <div class="sketch-border p-4 float-char bg-white shadow-sm flex items-center justify-center min-w-[120px] min-h-[120px] mx-auto">
+                <img id="imgVictoryChar" src="main_1.jpg" alt="結果主角" class="w-24 h-auto" onerror="handleVictoryCharError(this)">
+            </div>
+            
+            <div class="space-y-2">
+                <h2 id="victoryTitle" class="text-lg tracking-[0.3em] font-bold text-stone-800">「好吧，被你猜中了。」</h2>
+                <p id="victoryText" class="text-xs text-stone-500 tracking-wider leading-relaxed">
+                    秘密答案居然真的是拉麵！<br>你一共嘗試了 5 次。
+                </p>
+            </div>
+
+            <div class="h-[1px] w-12 bg-stone-300 mx-auto"></div>
+
+            <button id="btnRestart" class="sketch-border px-8 py-2.5 text-xs tracking-[0.3em] font-medium hover:bg-stone-50 active:scale-95 transition-all">
+                再猜一次
+            </button>
+        </div>
+    </div>
+
+    <!-- 輕量化音效 (Web Audio API) -->
+    <script>
+        const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        
+        function playTone(freq, type, duration, volume = 0.05) {
+            try {
+                if (audioCtx.state === 'suspended') {
+                    audioCtx.resume();
+                }
+                const osc = audioCtx.createOscillator();
+                const gain = audioCtx.createGain();
+                
+                osc.type = type;
+                osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+                
+                gain.gain.setValueAtTime(volume, audioCtx.currentTime);
+                gain.gain.exponentialRampToValueAtTime(0.00001, audioCtx.currentTime + duration);
+                
+                osc.connect(gain);
+                gain.connect(audioCtx.destination);
+                
+                osc.start();
+                osc.stop(audioCtx.currentTime + duration);
+            } catch (e) {}
+        }
+
+        const sfx = {
+            click: () => playTone(900, 'sine', 0.06, 0.02),
+            transition: () => {
+                playTone(450, 'triangle', 0.1, 0.03);
+                setTimeout(() => playTone(650, 'triangle', 0.12, 0.03), 50);
+            },
+            wrong: () => playTone(180, 'triangle', 0.18, 0.05),
+            hint: () => {
+                playTone(550, 'sine', 0.08, 0.03);
+                setTimeout(() => playTone(750, 'sine', 0.1, 0.03), 70);
+            },
+            success: () => {
+                playTone(523.25, 'sine', 0.08, 0.03);
+                setTimeout(() => playTone(659.25, 'sine', 0.08, 0.03), 80);
+                setTimeout(() => playTone(783.99, 'sine', 0.12, 0.03), 160);
+            },
+            fail: () => {
+                playTone(220, 'sawtooth', 0.2, 0.04);
+                setTimeout(() => playTone(150, 'sawtooth', 0.35, 0.04), 100);
+            }
+        };
+    </script>
+
+    <!-- 核心遊玩與統計紀錄邏輯 -->
+    <script>
+        // 1. 問題、隨機答案與專屬兩階段提示資料庫 (已重構為溫慢難搞的朋友口吻)
+        const gameData = {
+            "晚餐": {
+                pool: ["火鍋", "拉麵", "滷肉飯", "麥當勞", "壽司", "水餃", "便當", "義大利麵"],
+                responses: {
+                    "火鍋": "唔...火鍋喔？好吃是好吃，但今天吃完嘴巴會起水泡啦，換一個嘛～",
+                    "麥當勞": "麥當勞喔？雖然我也很愛薯條，但昨天才吃過耶，今天吃點別的嘛～",
+                    "壽司": "壽司喔...可是今天風好大，吃冷的感覺肚子會空空的耶。",
+                    "滷肉飯": "滷肉飯很讚沒錯，但今天發薪水耶，不犒賞自己吃點不一樣的嗎？",
+                    "拉麵": "哇！你懂我！濃郁的豚骨湯頭跟溏心蛋，現在就出發！",
+                    "水餃": "水餃有點平淡耶...人家今天想吃點有儀式感的東西啦～",
+                    "便當": "又是排骨便當喔？生活已經夠規律了，晚餐就不要再這麼公式化了嘛～"
+                },
+                hints: {
+                    "火鍋": ["會有很多肉片、高麗菜放進滾燙的大熱湯裡，大家圍在一起煮喔。", "第一個字是「火」，吃完全身會超級暖和的！"],
+                    "拉麵": ["有濃郁的日式高湯，配上叉燒肉、海苔和一顆對半切的溏心蛋。", "日本非常代表性的麵食，吃的時候大聲吸麵才是王道。第一個字是「拉」！"],
+                    "滷肉飯": ["這是台灣最經典的平民美食，白飯淋上碎肉跟香噴噴的醬汁喔。", "在白飯上澆上香濃黑滷汁與碎肥瘦肉。第一個字是「滷」！"],
+                    "麥當勞": ["這是一家黃色雙拱門標誌的速食霸主，薯條跟雞塊非常出名。", "心情不好時最想去買的大型連鎖漢堡速食店。第一個字是「麥」！"],
+                    "壽司": ["這是一種把新鮮生魚片或海鮮，鋪在酸甜醋飯上的精緻料理。", "在輸送帶上一盤盤迴轉、沾芥末醬油吃的日式美食。第一個字是「壽」！"],
+                    "水餃": ["我們常買冷凍的放在冰箱，水滾丟進去，外觀圓滾滾像元寶一樣。", "外皮包裹著高麗菜或韭菜碎豬肉餡。第一個字是「水」！"],
+                    "便當": ["中午上班族最常訂的外送餐盒，通常有主菜排骨或雞腿，配上三樣配菜。", "用木盒或紙盒裝盛的家常主副食組合。第一個字是「便」！"],
+                    "義大利麵": ["淋上紅醬、青醬或白醬，再用叉子轉著吃的西洋西式麵條。", "這是一種西式麵食，通常會配上大量蛤蜊或培根。第一個字是「義」！"]
+                }
+            },
+            "度假": {
+                pool: ["花蓮", "墾丁", "宜蘭", "九份", "阿里山"],
+                responses: {
+                    "墾丁": "墾丁喔...陽光是很棒啦，但開車去真的會屁股痛耶，換一個～",
+                    "宜蘭": "宜蘭很讚，但想到雪隧塞車的畫面我就頭痛，放過我吧～",
+                    "九份": "九份很有氣氛，但那邊超容易下雨耶，到時候鞋子濕掉我會碎碎念喔～",
+                    "花蓮": "天啊！你太懂了吧！去看太平洋的藍，身心都徹底被治癒了～"
+                },
+                hints: {
+                    "花蓮": ["那裡有鬼斧神工的太魯閣峽谷，還可以看見最純粹的太平洋之藍。", "位於台灣東部，是個好山好水、身心被治癒的淨土。第一個字是「花」！"],
+                    "墾丁": ["位於台灣最南端，有陽光、沙灘、比基尼和墾丁大街！", "去南台灣衝浪、玩水、曬日光浴的第一首選。第一個字是「墾」！"],
+                    "宜蘭": ["那裡有名產三星蔥、鴨賞，還有礁溪的溫泉與羅東夜市！", "過個雪山隧道就到了，是台北人後花園。第一個字是「宜」！"],
+                    "九份": ["那裡是一個充滿懷舊復古燈籠的山城，常年飄著細雨，可以看海泡茶。", "與動畫《神隱少女》場景風格極為相似的黃金山城。第一個字是「九」！"],
+                    "阿里山": ["以日出、雲海、神木和森林小火車聞名的避暑勝地。", "在台灣高海拔山區，可以看到世界級的絕美櫻花與日出。第一個字是「阿」！"]
+                }
+            },
+            "寵物": {
+                pool: ["貓咪", "柴犬", "水豚", "倉鼠", "兔子"],
+                responses: {
+                    "貓咪": "沒錯！就是貓咪！雖然平常不理人，但看牠睡覺我就融化了～",
+                    "柴犬": "柴犬超可愛！但每天要帶牠去公園跑三小時耶，我會先累癱在路上啦～",
+                    "水豚": "水豚君真的好呆萌喔，但我家連個泡澡的木桶都沒有，這樣牠會憂鬱吧～"
+                },
+                hints: {
+                    "貓咪": ["雖然個性傲嬌、隨時都想不理你，但只要一撒嬌你就會徹底投降。", "發出「喵喵」叫聲、喜歡躲在紙箱裡的家庭統治者。第一個字是「貓」！"],
+                    "柴犬": ["擁有極其固執的「飛機耳」，拉扯牽繩時臉頰肉會擠成一團的日本犬種。", "網路迷因 裡最常出現的可愛神情狗勾。第一個字是「柴」！"],
+                    "水豚": ["個性極致溫和、極度喜歡泡露天溫泉，頭頂上還常頂著一顆橘子的超大齧齒類動物。", "動物界的人緣大師，呆萌表情風靡全球。第一個字是「水」！"],
+                    "倉鼠": ["體型小巧、常把夾囊塞得鼓鼓的，晚上最愛在滾輪上瘋狂奔跑。", "放在掌心小小一隻、愛吃葵花子的小萌物。第一個字是「倉」！"],
+                    "兔子": ["耳朵長長的，跳躍前行，最喜歡吃新鮮乾草與胡蘿蔔的毛茸茸動物。", "代表溫馴和敏捷，大便是一顆顆圓滾滾的黑色小顆粒。第一個字是「兔」！"]
+                }
+            },
+            "通用": {
+                pool: ["咖啡", "珍珠奶茶", "台積電", "睡覺", "看電視", "滑手機"],
+                responses: {},
+                hints: {
+                    "咖啡": ["上班族每天早上必喝提神，有美式、拿鐵兩種流派。", "提神醒腦的黑褐色飲品，第一個字是「咖」！"],
+                    "珍珠奶茶": ["台灣聞名全世界的國民飲品，茶裡加了Q彈圓潤的黑色珍珠與鮮奶。", "簡稱珍奶，外國人來台灣指名要喝的茶.第一個字是「珍」！"],
+                    "台積電": ["台灣的護國神山，製造世界最先進微型晶片的半導體巨頭。", "股票代號2330，科技業人人嚮往的高薪公司。第一個字是「台」！"],
+                    "睡覺": ["每天晚上閉上眼睛、躺在床上，不做會死、做太少會神經衰弱的事。", "能讓人做美夢的無意識休息狀態。第一個字是「睡」！"],
+                    "看電視": ["拿著遙控器在沙發上轉台、觀看新聞或追劇的打發時間行為。", "在客廳大螢幕前放鬆發呆的消遣。第一個字是「看」！"],
+                    "滑手機": ["現代人一有空就低著頭，在小螢幕上刷貼文、看社群媒體、打手遊的動作。", "這是一件現代低頭族不分場合都在進行的日常習慣。第一個字是「滑」！"]
+                }
+            }
+        };
+
+        const initialGreetings = [
+            "嗨～在幹嘛？等等要吃啥？",
+            "哈囉！你今天過得好嗎？",
+            "呦！找我聊聊嗎？等等要吃什麼？",
+            "早安～今天有什麼好玩的事要跟我說嗎？",
+            "等你好久了，等等要吃啥？"
+        ];
+
+        // 2. 狀態與戰績紀錄管理
+        let sceneState = "COVER"; 
+        let gameState = "ASKING"; 
+        let currentQuestion = "";
+        let secretAnswer = "";
+        let answerPoolType = "通用";
+        let guessCount = 0;
+        let wrongGuesses = [];
+
+        // 戰績歷史
+        let scoreboard = {
+            direct: 0, 
+            hinted: 0, 
+            failed: 0  
+        };
+
+        // DOM 元素
+        const coverScene = document.getElementById('coverScene');
+        const gameScene = document.getElementById('gameScene');
+        const btnStart = document.getElementById('btnStart');
+        const btnBackToCover = document.getElementById('btnBackToCover');
+        const btnReset = document.getElementById('btnReset');
+        const sideControlGroup = document.getElementById('sideControlGroup');
+        const gameForm = document.getElementById('gameForm');
+        const gameInput = document.getElementById('gameInput');
+        const characterSpeech = document.getElementById('characterSpeech');
+        const inputHelper = document.getElementById('inputHelper');
+
+        // 回合與紀錄看板
+        const scoreDirect = document.getElementById('scoreDirect');
+        const scoreHinted = document.getElementById('scoreHinted');
+        const scoreFailed = document.getElementById('scoreFailed');
+        const uiGuessCount = document.getElementById('uiGuessCount');
+        const uiHintStatus = document.getElementById('uiHintStatus');
+
+        // 抽屜面板元素
+        const btnToggleStats = document.getElementById('btnToggleStats');
+        const btnStatsText = document.getElementById('btnStatsText');
+        const statsDrawer = document.getElementById('statsDrawer');
+        const btnCloseDrawer = document.getElementById('btnCloseDrawer');
+        const boardQuestion = document.getElementById('boardQuestion');
+        const boardLength = document.getElementById('boardLength');
+        const boardFirstChar = document.getElementById('boardFirstChar');
+        const wrongCounter = document.getElementById('wrongCounter');
+        const wrongContainer = document.getElementById('wrongContainer');
+
+        // 成功/失敗彈出層
+        const victoryModal = document.getElementById('victoryModal');
+        const victoryTitle = document.getElementById('victoryTitle');
+        const victoryText = document.getElementById('victoryText');
+        const btnRestart = document.getElementById('btnRestart');
+
+        // 3. 場景切換功能
+        function switchScene(target) {
+            sfx.transition();
+            if (target === "COVER") {
+                sceneState = "COVER";
+                coverScene.classList.remove('hidden', 'opacity-0');
+                gameScene.classList.add('hidden', 'opacity-0');
+                btnBackToCover.classList.add('hidden');
+                sideControlGroup.classList.add('hidden');
+                closeDrawer();
+            } else {
+                sceneState = "GAME";
+                coverScene.classList.add('hidden', 'opacity-0');
+                gameScene.classList.remove('hidden');
+                setTimeout(() => gameScene.classList.remove('opacity-0'), 50);
+                btnBackToCover.classList.remove('hidden');
+                sideControlGroup.classList.remove('hidden');
+                initGame();
+            }
+        }
+
+        btnStart.addEventListener('click', () => switchScene("GAME"));
+        btnBackToCover.addEventListener('click', () => switchScene("COVER"));
+
+        // 抽屜面板控制
+        btnToggleStats.addEventListener('click', () => {
+            sfx.click();
+            if (statsDrawer.classList.contains('hidden')) {
+                openDrawer();
+            } else {
+                closeDrawer();
+            }
+        });
+
+        btnCloseDrawer.addEventListener('click', () => {
+            sfx.click();
+            closeDrawer();
+        });
+
+        function openDrawer() {
+            statsDrawer.classList.remove('hidden');
+            btnStatsText.textContent = "收起紀錄";
+        }
+
+        function closeDrawer() {
+            statsDrawer.classList.add('hidden');
+            btnStatsText.textContent = "顯示紀錄";
+        }
+
+        // 4. 初始化與重置
+        function initGame() {
+            gameState = "ASKING";
+            currentQuestion = "";
+            secretAnswer = "";
+            answerPoolType = "通用";
+            guessCount = 0;
+            wrongGuesses = [];
+
+            // 還原輸入區
+            gameInput.value = "";
+            gameInput.placeholder = "說點甚麼...";
+            inputHelper.textContent = "一來一往，猜出主角的心思";
+            uiGuessCount.textContent = "0";
+            uiHintStatus.textContent = "目前提示: 無";
+            uiHintStatus.className = "text-stone-400";
+
+            // 還原主畫面主角圖與備用區
+            const imgChar = document.getElementById('imgChar');
+            imgChar.style.display = 'block';
+            imgChar.src = "main_3.jpg"; // 主畫面常駐難搞疑惑表情
+            document.getElementById('charSvgFallback').classList.add('hidden');
+
+            // 還原面板狀態
+            boardQuestion.textContent = "未開始";
+            boardLength.textContent = "-";
+            boardFirstChar.textContent = "-";
+            wrongCounter.textContent = "0";
+            wrongContainer.innerHTML = '<span class="italic text-[10px]">無</span>';
+
+            // 隨機抽取年輕人開場白
+            const randomGreeting = initialGreetings[Math.floor(Math.random() * initialGreetings.length)];
+            characterSpeech.textContent = randomGreeting;
+
+            // 更新紀錄看板
+            updateScoreboardUI();
+        }
+
+        btnReset.addEventListener('click', () => {
+            sfx.click();
+            if(confirm("要重啟目前的問題重新開始猜嗎？")) {
+                initGame();
+            }
+        });
+
+        function updateScoreboardUI() {
+            scoreDirect.textContent = scoreboard.direct;
+            scoreHinted.textContent = scoreboard.hinted;
+            scoreFailed.textContent = scoreboard.failed;
+        }
+
+        // 5. 使用者輸入提交流程
+        gameForm.addEventListener('submit', () => {
+            const val = gameInput.value.trim();
+            if (!val) return;
+
+            sfx.click();
+            if (gameState === "ASKING") {
+                handleQuestionSubmit(val);
+            } else if (gameState === "GUESSING") {
+                handleGuessSubmit(val);
+            }
+            gameInput.value = "";
+            gameInput.focus();
+        });
+
+        // A. 提問階段處理
+        function handleQuestionSubmit(question) {
+            currentQuestion = question;
+            gameState = "GUESSING";
+
+            // 抽取題目
+            determineSecret(question);
+
+            // 第一句話一律傲嬌回覆「你猜阿」
+            characterSpeech.textContent = "你猜阿。";
+
+            // 更新面板
+            boardQuestion.textContent = currentQuestion;
+            boardLength.textContent = `${secretAnswer.length} 個字`;
+            boardFirstChar.textContent = secretAnswer.charAt(0) + " *".repeat(secretAnswer.length - 1);
+
+            gameInput.placeholder = "說點甚麼...";
+            inputHelper.textContent = "一來一往，猜出主角的心思";
+        }
+
+        // 隨機抽取答案
+        function determineSecret(question) {
+            let selectedType = "通用";
+            if (question.includes("晚餐") || question.includes("吃") || question.includes("餐")) {
+                selectedType = "晚餐";
+            } else if (question.includes("度假") || question.includes("去哪") || question.includes("玩") || question.includes("旅遊")) {
+                selectedType = "度假";
+            } else if (question.includes("寵物") || question.includes("狗") || question.includes("貓") || question.includes("養")) {
+                selectedType = "寵物";
+            }
+
+            answerPoolType = selectedType;
+            const chosenPool = gameData[selectedType].pool;
+            const randIndex = Math.floor(Math.random() * chosenPool.length);
+            secretAnswer = chosenPool[randIndex];
+        }
+
+        // B. 猜謎階段處理
+        function handleGuessSubmit(guess) {
+            guessCount++;
+            uiGuessCount.textContent = guessCount;
+
+            // 1. 猜對了！
+            if (guess === secretAnswer) {
+                sfx.success();
+                characterSpeech.textContent = `答對了！就是「${secretAnswer}」！`;
+                
+                // 判斷是否獲得過提示才猜對
+                if (guessCount <= 3) {
+                    scoreboard.direct++;
+                    showResultModal("SUCCESS_DIRECT");
+                } else {
+                    scoreboard.hinted++;
+                    showResultModal("SUCCESS_HINTED");
+                }
+                updateScoreboardUI();
+                return;
+            }
+
+            // 2. 猜錯了
+            wrongGuesses.push(guess);
+            updateWrongList();
+
+            // 超過三次對話沒猜中 (亦即猜錯三次後，開始給提示)
+            if (guessCount === 3) {
+                // 給出 提示 1
+                sfx.hint();
+                uiHintStatus.textContent = "提示 1 已啟用";
+                uiHintStatus.className = "text-amber-600 font-bold animate-pulse";
+                characterSpeech.textContent = `好啦好啦，看你猜得這麼認真，偷偷給你個提示，不要說我對你不好喔～【提示1】：${getHintText(0)}`;
+            } 
+            else if (guessCount === 4) {
+                // 給出 提示 2
+                sfx.hint();
+                uiHintStatus.textContent = "提示 2 (終極提示) 已啟用";
+                uiHintStatus.className = "text-red-600 font-bold animate-pulse";
+                characterSpeech.textContent = `哇，居然還是不對！真拿你沒辦法，這次給你超好懂的提示了喔！【提示2】：${getHintText(1)}`;
+            } 
+            else if (guessCount >= 5) {
+                // 提示兩次後，再度猜錯，直接強行公佈答案，遊戲失敗！
+                sfx.fail();
+                characterSpeech.textContent = `天啊，這你也猜不到！好啦不鬧你了，答案其實是【${secretAnswer}】啦，下次再請你吃！`;
+                scoreboard.failed++;
+                updateScoreboardUI();
+                showResultModal("FAILED_REVEAL");
+            } 
+            else {
+                // 1、2 次猜錯，給予日常敷衍與隨機回復 (調整為溫慢難搞的朋友口吻)
+                sfx.wrong();
+                const levelData = gameData[answerPoolType];
+                let reply = "";
+                if (levelData.responses[guess]) {
+                    reply = levelData.responses[guess];
+                } else {
+                    const fallbackReplies = [
+                        `欸，不是「${guess}」啦。你再發揮一下想像力嘛～`,
+                        `哈哈，怎麼可能啦！不過答案是 ${secretAnswer.length} 個字喔，加油～`,
+                        `不對不對～再猜猜看，我相信你的直覺！`,
+                        `唔...不是耶。偷偷提示你，第一個字是「${secretAnswer.charAt(0)}」喔，加油～`
+                    ];
+                    reply = fallbackReplies[guessCount % fallbackReplies.length];
+                }
+                characterSpeech.textContent = reply;
+            }
+        }
+
+        // 提取關卡提示文字
+        function getHintText(hintIndex) {
+            const levelData = gameData[answerPoolType];
+            if (levelData.hints && levelData.hints[secretAnswer]) {
+                return levelData.hints[secretAnswer][hintIndex];
+            }
+            // 萬一沒有配對提示，提供通用備份提示
+            if (hintIndex === 0) {
+                return `這是一個 ${secretAnswer.length} 個字的名詞。`;
+            } else {
+                return `開頭第一個字是「${secretAnswer.charAt(0)}」，動動腦筋！`;
+            }
+        }
+
+        // 更新排除看板 UI
+        function updateWrongList() {
+            wrongCounter.textContent = wrongGuesses.length;
+            wrongContainer.innerHTML = "";
+            wrongGuesses.forEach(g => {
+                const badge = document.createElement('span');
+                badge.className = "bg-stone-50 border border-stone-200 px-1.5 py-0.5 rounded text-[10px] line-through decoration-stone-400";
+                badge.textContent = g;
+                wrongContainer.appendChild(badge);
+            });
+        }
+
+        // 6. 顯示結果彈窗 (支援 直接成功 / 提示成功 / 失敗，動態控制主角狀態圖片)
+        function showResultModal(type) {
+            setTimeout(() => {
+                const imgVictory = document.getElementById('imgVictoryChar');
+                
+                // 還原圖片的可見度，並清除任何舊有的 SVG Fallback 克隆，確保重啟時能正常重新加載圖片
+                imgVictory.style.display = 'block';
+                const oldFallback = document.getElementById('charVictoryFallback');
+                if (oldFallback) oldFallback.remove();
+
+                if (type === "SUCCESS_DIRECT") {
+                    imgVictory.src = "main_1.jpg"; // 猜對高興表情
+                    victoryTitle.textContent = "「天啊！你是我肚子裡的蛔蟲嗎？」";
+                    victoryText.innerHTML = `
+                        問題：<span class="text-stone-800 font-bold">「${currentQuestion}」</span><br>
+                        答案：<span class="text-stone-800 font-bold font-mono">「${secretAnswer}」</span><br><br>
+                        我們居然這麼有默契！你一次提示都沒看，只猜了 <span class="text-green-600 font-bold">${guessCount} 次</span> 就直接猜對！<br>下次換我猜你的心思～
+                    `;
+                } 
+                else if (type === "SUCCESS_HINTED") {
+                    imgVictory.src = "main_1.jpg"; // 猜對高興表情
+                    victoryTitle.textContent = "「哈哈！被我的提示拯救了吧！」";
+                    victoryText.innerHTML = `
+                        問題：<span class="text-stone-800 font-bold">「${currentQuestion}」</span><br>
+                        答案：<span class="text-stone-800 font-bold font-mono">「${secretAnswer}」</span><br><br>
+                        在我的提示助攻之下，你猜了 <span class="text-amber-600 font-bold">${guessCount} 次</span> 成功答對囉！<br>還算聰明嘛～
+                    `;
+                } 
+                else if (type === "FAILED_REVEAL") {
+                    imgVictory.src = "main_2.jpg"; // 失敗落寞表情
+                    victoryTitle.textContent = "「好啦，下次再請你吃啦！」";
+                    victoryText.innerHTML = `
+                        問題：<span class="text-stone-800 font-bold">「${currentQuestion}」</span><br>
+                        答案：<span class="text-red-600 font-bold font-mono">
+                        答案：<span class="text-red-600 font-bold font-mono">「${secretAnswer}」</span><br><br>
+                        居然連看兩個提示都沒猜中，看來我們今天的默契還要再培養一下喔～<br>沒關係，下次再陪你玩！
+                    `;
+                }
+                
+                victoryModal.classList.remove('pointer-events-none');
+                victoryModal.classList.add('opacity-100');
+            }, 1200);
+        }
+
+        // 重新遊玩
+        btnRestart.addEventListener('click', () => {
+            sfx.click();
+            victoryModal.classList.add('pointer-events-none');
+            victoryModal.classList.remove('opacity-100');
+            initGame();
+        });
+    </script>
+</body>
+</html>
