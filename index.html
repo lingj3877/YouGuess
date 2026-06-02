@@ -11,42 +11,6 @@
     <!-- FontAwesome Icons -->
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     
-    <!-- 預先定義圖片載入錯誤退回指令，並使用 setTimeout 延遲執行，防止 DOM 未解析完畢導致的 ReferenceError/NullError -->
-    <script>
-        function handleTitleImgError(img) {
-            setTimeout(function() {
-                img.style.display = 'none';
-                const fallback = document.getElementById('titleSvgFallback');
-                if (fallback) {
-                    fallback.classList.remove('hidden');
-                }
-            }, 0);
-        }
-
-        function handleCharImgError(img) {
-            setTimeout(function() {
-                img.style.display = 'none';
-                const fallback = document.getElementById('charSvgFallback');
-                if (fallback) {
-                    fallback.classList.remove('hidden');
-                }
-            }, 0);
-        }
-
-        function handleVictoryCharError(img) {
-            setTimeout(function() {
-                img.style.display = 'none';
-                const fallback = document.getElementById('charSvgFallback');
-                if (fallback) {
-                    const fallbackClone = fallback.cloneNode(true);
-                    fallbackClone.id = "charVictoryFallback";
-                    fallbackClone.classList.remove('hidden');
-                    img.parentNode.appendChild(fallbackClone);
-                }
-            }, 0);
-        }
-    </script>
-
     <style>
         body {
             font-family: 'Noto Sans TC', sans-serif;
@@ -143,18 +107,17 @@
         <!-- ================= 1. 封面畫面 Scene ================= -->
         <section id="coverScene" class="fade-transition flex flex-col items-center justify-center space-y-16 w-full">
             <!-- 標準字主視覺區 -->
-            <div class="w-full max-w-[300px] sm:max-w-[340px] px-6 select-none flex flex-col items-center justify-center">
-                <!-- 嘗試加載您的手寫字 Word.png -->
-                <img id="imgTitle" src="Word.png" alt="你猜啊標準字" class="w-full h-auto object-contain" onerror="handleTitleImgError(this)">
-                <!-- 備用手寫風 SVG（當沙箱阻擋本地圖檔時，自動無縫補位） -->
-                <div id="titleSvgFallback" class="hidden w-full flex flex-col items-center">
+            <div class="relative w-full max-w-[280px] sm:max-w-[340px] h-24 select-none flex items-center justify-center">
+                <!-- 預設底層備用手寫風 SVG -->
+                <div class="absolute inset-0 flex items-center justify-center transition-opacity duration-300">
                     <svg viewBox="0 0 200 80" class="w-full h-auto max-w-[240px]">
                         <text x="50%" y="55%" dominant-baseline="middle" text-anchor="middle" font-family="'Noto Sans TC', sans-serif" font-weight="900" font-size="36" fill="#3d2b1f" letter-spacing="10">你猜啊</text>
                         <path d="M 15 65 Q 100 75 185 62" fill="none" stroke="#3d2b1f" stroke-width="2.5" stroke-linecap="round" />
                         <path d="M 25 70 Q 100 74 175 69" fill="none" stroke="#3d2b1f" stroke-width="1" stroke-linecap="round" opacity="0.6"/>
                     </svg>
-                    <span class="text-[9px] text-stone-400 tracking-wider mt-2">[ 已啟用手繪備用標準字 ]</span>
                 </div>
+                <!-- 頂層真實圖片：Word.png（載入成功會自動將底層 SVG 的 opacity 設為 0，載入失敗則自動隱藏） -->
+                <img id="imgTitle" src="Word.png" alt="你猜啊標準字" class="absolute inset-0 w-full h-full object-contain z-10" onload="this.previousElementSibling.style.opacity='0';" onerror="this.style.display='none';">
             </div>
 
             <!-- 開始按鈕 -->
@@ -195,11 +158,9 @@
                 </div>
 
                 <!-- 中間主角區 -->
-                <div class="w-[170px] sm:w-[200px] h-auto flex flex-col items-center justify-center float-char select-none">
-                    <!-- 嘗試加載您的主畫面主角圖 main_3.jpg -->
-                    <img id="imgChar" src="main_3.jpg" alt="手繪主角" class="w-full h-auto object-contain" onerror="handleCharImgError(this)">
-                    <!-- 備用手繪風可愛主角 SVG -->
-                    <div id="charSvgFallback" class="hidden w-full flex flex-col items-center">
+                <div class="relative w-[170px] sm:w-[200px] h-[210px] sm:h-[240px] flex items-center justify-center float-char select-none">
+                    <!-- 預設底層備用可愛手繪主角 SVG -->
+                    <div class="absolute inset-0 flex items-center justify-center transition-opacity duration-300">
                         <svg viewBox="0 0 160 200" class="w-full h-auto max-w-[140px] opacity-90">
                             <path d="M 50 110 C 50 140, 110 140, 110 110 C 110 95, 50 95, 50 110" fill="none" stroke="#3d2b1f" stroke-width="2" />
                             <path d="M 40 110 Q 55 50 80 50 Q 105 50 120 110" fill="none" stroke="#3d2b1f" stroke-width="2" />
@@ -212,11 +173,12 @@
                             <path d="M 74 120 Q 80 125 86 120" fill="none" stroke="#3d2b1f" stroke-width="2" stroke-linecap="round" />
                             <path d="M 55 133 L 40 180 L 120 180 L 105 133 Z" fill="none" stroke="#3d2b1f" stroke-width="2" stroke-linejoin="round" />
                         </svg>
-                        <span class="text-[9px] text-stone-400 tracking-wider mt-2">[ 已啟用手繪備用主角 ]</span>
                     </div>
+                    <!-- 頂層主畫面常駐主角圖 main_3.jpg -->
+                    <img id="imgChar" src="main_3.jpg" alt="手繪主角" class="absolute inset-0 w-full h-full object-contain z-10" onload="this.previousElementSibling.style.opacity='0';" onerror="this.style.display='none';">
                 </div>
 
-                <!-- 側邊抽屜式提示面板 (大螢幕滑過或點擊展開，預設隱藏以維繫極簡) -->
+                <!-- 側邊抽屜式提示面板 -->
                 <div id="statsDrawer" class="hidden w-full max-w-sm sketch-border-thin bg-white/95 p-4 text-[11px] space-y-3 shadow-md">
                     <div class="flex justify-between items-center border-b border-stone-200 pb-2">
                         <span class="font-bold tracking-wider">🗒️ 目前觀測筆記</span>
@@ -272,9 +234,25 @@
     <!-- 遊戲結果 彈出層 (手繪風) -->
     <div id="victoryModal" class="fixed inset-0 bg-white/95 z-50 flex flex-col items-center justify-center p-6 opacity-0 pointer-events-none transition-all duration-500">
         <div class="text-center max-w-sm space-y-8">
-            <!-- 勝利/失敗主角展示 -->
-            <div class="sketch-border p-4 float-char bg-white shadow-sm flex items-center justify-center min-w-[120px] min-h-[120px] mx-auto">
-                <img id="imgVictoryChar" src="main_1.jpg" alt="結果主角" class="w-24 h-auto" onerror="handleVictoryCharError(this)">
+            <!-- 勝利/失敗主角展示框 -->
+            <div class="sketch-border p-4 float-char bg-white shadow-sm flex items-center justify-center min-w-[120px] min-h-[120px] mx-auto relative overflow-hidden">
+                <!-- 預設底層備用可愛手繪主角 SVG -->
+                <div class="absolute inset-0 p-4 flex items-center justify-center transition-opacity duration-300">
+                    <svg viewBox="0 0 160 200" class="w-full h-auto max-w-[140px] opacity-90">
+                        <path d="M 50 110 C 50 140, 110 140, 110 110 C 110 95, 50 95, 50 110" fill="none" stroke="#3d2b1f" stroke-width="2" />
+                        <path d="M 40 110 Q 55 50 80 50 Q 105 50 120 110" fill="none" stroke="#3d2b1f" stroke-width="2" />
+                        <path d="M 35 120 Q 50 40 85 42 Q 120 40 125 120" fill="none" stroke="#3d2b1f" stroke-width="1" />
+                        <path d="M 45 105 Q 80 75 115 105" fill="none" stroke="#3d2b1f" stroke-width="1.5" />
+                        <path d="M 62 105 Q 68 100 74 105" fill="none" stroke="#3d2b1f" stroke-width="2" stroke-linecap="round" />
+                        <path d="M 86 105 Q 92 100 98 105" fill="none" stroke="#3d2b1f" stroke-width="2" stroke-linecap="round" />
+                        <circle cx="60" cy="113" r="4" fill="#ffccd5" opacity="0.6"/>
+                        <circle cx="100" cy="113" r="4" fill="#ffccd5" opacity="0.6"/>
+                        <path d="M 74 120 Q 80 125 86 120" fill="none" stroke="#3d2b1f" stroke-width="2" stroke-linecap="round" />
+                        <path d="M 55 133 L 40 180 L 120 180 L 105 133 Z" fill="none" stroke="#3d2b1f" stroke-width="2" stroke-linejoin="round" />
+                    </svg>
+                </div>
+                <!-- 頂層勝利/失敗圖片 main_1.jpg 或 main_2.jpg -->
+                <img id="imgVictoryChar" src="main_1.jpg" alt="結果主角" class="absolute inset-0 w-full h-full object-contain p-4 z-10" onload="this.previousElementSibling.style.opacity='0';" onerror="this.style.display='none';">
             </div>
             
             <div class="space-y-2">
@@ -379,7 +357,7 @@
                     "花蓮": ["那裡有鬼斧神工的太魯閣峽谷，還可以看見最純粹的太平洋之藍。", "位於台灣東部，是個好山好水、身心被治癒的淨土。第一個字是「花」！"],
                     "墾丁": ["位於台灣最南端，有陽光、沙灘、比基尼和墾丁大街！", "去南台灣衝浪、玩水、曬日光浴的第一首選。第一個字是「墾」！"],
                     "宜蘭": ["那裡有名產三星蔥、鴨賞，還有礁溪的溫泉與羅東夜市！", "過個雪山隧道就到了，是台北人後花園。第一個字是「宜」！"],
-                    "九份": ["那裡是一個充滿懷舊復古燈籠的山城，常年飄著細雨，可以看海泡茶。", "與動畫《神隱少女》場景風格極為相似的黃金山城。第一個字是「九」！"],
+                    "九份": ["那裡是一個充滿懷舊復古燈籠的山城，常年飄著細雨，可以看海泡茶。", "與動畫《神隱少女景風格極為相似的黃金山城。第一個字是「九」！"],
                     "阿里山": ["以日出、雲海、神木和森林小火車聞名的避暑勝地。", "在台灣高海拔山區，可以看到世界級的絕美櫻花與日出。第一個字是「阿」！"]
                 }
             },
@@ -538,11 +516,11 @@
             uiHintStatus.textContent = "目前提示: 無";
             uiHintStatus.className = "text-stone-400";
 
-            // 還原主畫面主角圖與備用區
+            // 還原主畫面主角圖與備用 SVG 區
             const imgChar = document.getElementById('imgChar');
             imgChar.style.display = 'block';
-            imgChar.src = "main_3.jpg"; // 主畫面常駐難搞疑惑表情
-            document.getElementById('charSvgFallback').classList.add('hidden');
+            imgChar.src = "main_3.jpg"; // 還原為主畫面常駐表情
+            imgChar.previousElementSibling.style.opacity = '1'; // 確保底層 SVG 重新顯現直到圖片加載成功
 
             // 還原面板狀態
             boardQuestion.textContent = "未開始";
@@ -724,10 +702,9 @@
             setTimeout(() => {
                 const imgVictory = document.getElementById('imgVictoryChar');
                 
-                // 還原圖片的可見度，並清除任何舊有的 SVG Fallback 克隆，確保重啟時能正常重新加載圖片
+                // 還原結果圖片的可見度，並重置底層 SVG 的透明度
                 imgVictory.style.display = 'block';
-                const oldFallback = document.getElementById('charVictoryFallback');
-                if (oldFallback) oldFallback.remove();
+                imgVictory.previousElementSibling.style.opacity = '1';
 
                 if (type === "SUCCESS_DIRECT") {
                     imgVictory.src = "main_1.jpg"; // 猜對高興表情
